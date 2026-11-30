@@ -21,6 +21,11 @@ const BUILD_PREFIX: &str = "b99f876b";
 const ASSERT_RVA: u32 = 0x23cf683;
 /// `mov dword ptr [0], 0x4d8bd421` (11 bytes).
 const TRAP: [u8; 11] = [0xc7, 0x04, 0x25, 0x00, 0x00, 0x00, 0x00, 0x21, 0xd4, 0x8b, 0x4d];
+/// Second abort reached after the first is skipped: `mov dword ptr [0], 0`.
+const TRAP2_RVA: u32 = 0x2215c35;
+const TRAP2: [u8; 11] = [0xc7, 0x04, 0x25, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
+/// `jmp +2` over the `int3` that follows TRAP2, then padding.
+const JMP_OVER_INT3: [u8; 11] = [0xeb, 0x02, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90];
 
 pub(super) fn prepare(image: &mut PreparedImage) -> Result<bool> {
     if std::env::var("VICTORY_SKIP_GPU_LOC_ASSERT").as_deref() != Ok("1") {
@@ -39,6 +44,18 @@ pub(super) fn prepare(image: &mut PreparedImage) -> Result<bool> {
     anyhow::ensure!(bytes == TRAP, "GPU Loc Sig patch: unexpected bytes at {ASSERT_RVA:#x}");
     bytes.fill(0x90);
     println!("patch       skipped GPU Loc Sig assert at {ASSERT_RVA:#x} (VICTORY_SKIP_GPU_LOC_ASSERT=1)");
+
+    let offset2 = image
+        .info
+        .rva_to_file_offset(TRAP2_RVA)
+        .context("GPU Loc Sig patch: second assert RVA missing")? as usize;
+    let bytes2 = image
+        .bytes
+        .get_mut(offset2..offset2 + TRAP2.len())
+        .context("GPU Loc Sig patch: second assert bytes truncated")?;
+    anyhow::ensure!(bytes2 == TRAP2, "GPU Loc Sig patch: unexpected bytes at {TRAP2_RVA:#x}");
+    bytes2.copy_from_slice(&JMP_OVER_INT3);
+    println!("patch       skipped second GPU Loc Sig abort at {TRAP2_RVA:#x}");
     Ok(true)
 }
 
