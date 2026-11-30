@@ -389,11 +389,28 @@ impl Memory {
     }
 
     /// Another arena's pages.
+    ///
+    /// After one that could not be made, no other is tried before the next
+    /// frame: a failed address-range search repeated thousands of times a
+    /// frame by the title's ray-tracing builder made frames take 30 s
+    /// (VIctory-NVIDIA PR #88). A reservation whose copy fails is released.
     fn another(&mut self) -> bool {
+        use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+        static FAILED: AtomicU64 = AtomicU64::new(u64::MAX);
+        let frame = crate::frame::current();
+        if FAILED.load(Relaxed) == frame { return false; }
         let Some(at) = crate::upload::reserve(ARENA as usize) else {
+            FAILED.store(frame, Relaxed);
             return false;
         };
         let Some(n) = crate::shadow::by_address(at as u64, ARENA).and_then(|s| self.number(s)) else {
+            FAILED.store(frame, Relaxed);
+            // SAFETY: the reservation just made, which nothing else knows of.
+            unsafe {
+                windows_sys::Win32::System::Memory::VirtualFree(
+                    at as *mut _, 0, windows_sys::Win32::System::Memory::MEM_RELEASE,
+                )
+            };
             return false;
         };
         self.arenas.push((n, at));
