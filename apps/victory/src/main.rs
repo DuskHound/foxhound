@@ -5,6 +5,7 @@
 
 #[cfg(windows)]
 mod agility;
+mod assert_patch;
 mod census;
 mod inspect;
 #[cfg(all(windows, feature = "diagnostics"))]

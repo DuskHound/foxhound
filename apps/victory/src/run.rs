@@ -3,6 +3,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 
 use crate::{Console, Unimplemented};
+use crate::assert_patch;
 
 #[path = "native_1440p.rs"]
 mod native_1440p;
@@ -153,6 +154,11 @@ pub fn run(
         Some(build) => println!("build          {} ({hash})", build.label),
         None => println!("build          unknown ({hash})"),
     }
+
+    // Optional: skip the title's deliberate GPU Loc Sig null-write abort.
+    // Applied to the prepared image before it is written to the cache, with
+    // the build hash and the exact trap bytes verified.
+    assert_patch::prepare(&mut prepared)?;
 
     // A 1440p output instead of the Series X's 4K one (`native_1440p`): the
     // patched image goes to a folder of its own, beside the stock one.
